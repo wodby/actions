@@ -13,6 +13,7 @@ This action is intended for GitHub-hosted Linux runners, which match the VM-base
 | `api-key`           | yes      |         | Wodby API key. The action exports it as `WODBY_API_KEY` for subsequent steps.                                           |
 | `app-service-id`    | no       | `""`    | When provided, the action runs `wodby ci init <app-service-id>`.                                                        |
 | `cli-version`       | no       | `""`    | Exact CLI version to install, for example `2.8.0`. When omitted, the action installs the latest Wodby 2 release.        |
+| `cli-sha256`        | no       | `""`    | Expected SHA-256 checksum of the CLI archive for the runner. The action fails before installing anything when the download does not match. Requires `cli-version`. |
 | `verbose`           | no       | `false` | When `true`, exports `WODBY_VERBOSE=true`.                                                                              |
 | `working-directory` | no       | `.`     | Directory from which `wodby ci init` is executed.                                                                       |
 | `cache`             | no       | `auto`  | Restores caches detected from lockfiles. Use `none` or a comma-separated list of `npm`, `composer`, `bundler`, `uv`, and `nuget` to override. |
@@ -66,6 +67,19 @@ jobs:
 - The action derives the REST API base URL from `api-host` and exports it as `WODBY_API_BASE_URL`.
 - The action downloads the runner-specific CLI archive directly from GitHub Releases. GitHub's latest release tracks Wodby 2.
 - If you want reproducible installs, set `cli-version` explicitly.
+- To make sure a job that holds deployment credentials runs exactly the CLI you reviewed, set `cli-sha256` together
+  with `cli-version`. The checksum is the SHA-256 of the archive for the runner's platform, for example
+  `wodby-linux-amd64.tar.gz` on `ubuntu-latest`; GitHub shows it next to each file on the release page. Each platform
+  has its own archive and checksum, and the value must be updated whenever `cli-version` changes.
+
+  ```yaml
+  - uses: wodby/actions/setup-wodby-cli@v1
+    with:
+      api-key: ${{ secrets.WODBY_API_KEY }}
+      app-service-id: your-app-service-id
+      cli-version: 2.15.1
+      cli-sha256: 64e485eb8096c72af81c8b06d422b60617799b5f3e9bbbafab43f6a4b29efaed
+  ```
 - The action does not run `build`, `release`, or
   `deploy` for you. Those remain explicit workflow steps because they are project-specific.
 - `wodby ci init` requires Docker access later in the workflow, so use an Ubuntu runner for the actual build pipeline.

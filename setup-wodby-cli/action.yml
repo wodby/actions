@@ -17,6 +17,10 @@ inputs:
     description: Exact Wodby CLI version to install. When omitted, the action installs the latest Wodby 2 release from GitHub.
     required: false
     default: ""
+  cli-sha256:
+    description: Expected SHA-256 checksum of the CLI release archive for this runner. When provided, the archive is verified before it is installed. Requires cli-version.
+    required: false
+    default: ""
   verbose:
     description: Export `WODBY_VERBOSE=true` for subsequent CLI commands.
     required: false
@@ -91,6 +95,7 @@ runs:
       run: ${{ github.action_path }}/scripts/install.sh
       env:
         INPUT_CLI_VERSION: ${{ inputs.cli-version }}
+        INPUT_CLI_SHA256: ${{ inputs.cli-sha256 }}
 
     - name: Export Wodby environment
       shell: bash

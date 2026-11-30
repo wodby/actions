@@ -63,4 +63,77 @@ run_case \
   v2.8.0 \
   "https://github.com/wodby/wodby-cli/releases/download/2.8.0/wodby-darwin-arm64.tar.gz"
 
+if command -v sha256sum >/dev/null 2>&1; then
+  archive_sha256="$(sha256sum "${archive}" | cut -d ' ' -f 1)"
+else
+  archive_sha256="$(shasum -a 256 "${archive}" | cut -d ' ' -f 1)"
+fi
+
+# Runs the installer with a checksum and reports whether it succeeded, keeping its messages for the caller.
+run_checksum_case() {
+  local version="$1"
+  local checksum="$2"
+
+  rm -f "${install_dir}/wodby" "${url_file}"
+  PATH="${mock_dir}:${install_dir}:${PATH}" \
+    RUNNER_OS=Linux \
+    RUNNER_ARCH=X64 \
+    INPUT_CLI_VERSION="${version}" \
+    INPUT_CLI_SHA256="${checksum}" \
+    WODBY_CLI_INSTALL_DIR="${install_dir}" \
+    WODBY_TEST_ARCHIVE="${archive}" \
+    WODBY_TEST_URL_FILE="${url_file}" \
+    "${script_dir}/install.sh" >"${tmp_dir}/output" 2>&1
+}
+
+expect_refused() {
+  local name="$1"
+  local message="$2"
+
+  if [[ -e "${install_dir}/wodby" ]]; then
+    echo "${name}: the CLI was installed although the installer had to refuse" >&2
+    exit 1
+  fi
+  if ! grep -q "${message}" "${tmp_dir}/output"; then
+    echo "${name}: expected a message containing '${message}', got:" >&2
+    cat "${tmp_dir}/output" >&2
+    exit 1
+  fi
+}
+
+if ! run_checksum_case 2.8.0 "${archive_sha256}" || [[ ! -x "${install_dir}/wodby" ]]; then
+  echo "A matching checksum did not install the CLI:" >&2
+  cat "${tmp_dir}/output" >&2
+  exit 1
+fi
+
+if ! run_checksum_case 2.8.0 "$(printf '%s' "${archive_sha256}" | tr 'a-f' 'A-F')" || [[ ! -x "${install_dir}/wodby" ]]; then
+  echo "A matching checksum in upper case did not install the CLI:" >&2
+  cat "${tmp_dir}/output" >&2
+  exit 1
+fi
+
+wrong_sha256="$(printf '%064d' 0)"
+if run_checksum_case 2.8.0 "${wrong_sha256}"; then
+  echo "A checksum that does not match was accepted" >&2
+  exit 1
+fi
+expect_refused "wrong checksum" "does not match cli-sha256"
+
+if run_checksum_case "" "${archive_sha256}"; then
+  echo "A checksum without a version was accepted" >&2
+  exit 1
+fi
+expect_refused "checksum without version" "cli-sha256 requires cli-version"
+if [[ -e "${url_file}" ]]; then
+  echo "A checksum without a version still downloaded the CLI" >&2
+  exit 1
+fi
+
+if run_checksum_case 2.8.0 "not-a-checksum"; then
+  echo "A malformed checksum was accepted" >&2
+  exit 1
+fi
+expect_refused "malformed checksum" "64 hexadecimal characters"
+
 echo "Wodby CLI installer tests passed"
